@@ -1,0 +1,39 @@
+{
+  "name": "xkcd-face",
+  "author": "Priyankar Kumar",
+  "version": "1.0.1",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "XKCD Daily",
+    "uuid": "6e81eca8-0ff2-49f3-9a82-0c94fc116817",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": [
+      "MSG_TYPE",
+      "COMIC_NUM",
+      "COMIC_TITLE",
+      "COMIC_ALT",
+      "IMG_WIDTH",
+      "IMG_HEIGHT",
+      "IMG_BPR",
+      "CHUNK_TOTAL",
+      "CHUNK_INDEX",
+      "CHUNK_DATA",
+      "REQUEST_REFRESH",
+      "STATUS_MSG"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

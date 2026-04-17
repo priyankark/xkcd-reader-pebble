@@ -1,0 +1,6 @@
+build/
+preview_frames/
+.DS_Store
+node_modules/
+*.swp
+.lock-waf_*

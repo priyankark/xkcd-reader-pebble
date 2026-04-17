@@ -1,0 +1,46 @@
+{
+  "name": "xkcd-app",
+  "author": "Priyankar Kumar",
+  "version": "1.0.2",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "XKCD Reader",
+    "uuid": "bb49e26e-1b7b-4c55-bef3-bd0047c490d8",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery",
+      "basalt",
+      "chalk",
+      "diorite",
+      "aplite",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "MSG_TYPE",
+      "COMIC_NUM",
+      "COMIC_TITLE",
+      "COMIC_ALT",
+      "IMG_WIDTH",
+      "IMG_HEIGHT",
+      "IMG_BPR",
+      "CHUNK_TOTAL",
+      "CHUNK_INDEX",
+      "CHUNK_DATA",
+      "REQUEST_REFRESH",
+      "REQUEST_RANDOM",
+      "STATUS_MSG"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}
