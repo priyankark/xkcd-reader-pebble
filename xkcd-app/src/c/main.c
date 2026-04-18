@@ -49,8 +49,8 @@
 #define AUTOSCROLL_INTERVAL_MS 200
 #define AUTOSCROLL_STEP_PX 2
 #define AUTOSCROLL_PAUSE_TICKS 12
-#define MANUAL_STEP_PX 12          // ~1/15 of viewport per click repeat
-#define BUTTON_REPEAT_MS 60        // fast manual scroll while held
+#define MANUAL_INTERVAL_MS 20      // 50 fps while button held
+#define MANUAL_STEP_PX 3           // 150 px/s — smooth but responsive
 
 #define ALT_OVERLAY_MS 6000
 
@@ -62,6 +62,8 @@ static Layer *s_caption_layer;
 static Layer *s_alt_layer;
 static AppTimer *s_alt_timer = NULL;
 static AppTimer *s_scroll_timer = NULL;
+static AppTimer *s_manual_timer = NULL;
+static int s_manual_delta = 0;       // sign per manual tick: -1, 0, +1
 
 static GBitmap *s_comic_bitmap = NULL;
 static int s_img_w = 0, s_img_h = 0, s_img_bpr = 0;
@@ -222,11 +224,8 @@ static void scroll_tick(void *data) {
 // Manual scroll (UP/DOWN buttons)
 // ---------------------------------------------------------------------------
 
-static void manual_scroll(int delta) {
-    if (!s_image_ready || !s_comic_bitmap) return;
-    s_auto_scroll = false;
-    stop_autoscroll();
-
+static bool advance_scroll_by(int delta) {
+    if (!s_image_ready || !s_comic_bitmap) return false;
     GRect lb = layer_get_bounds(s_comic_layer);
     GSize bmp = gbitmap_get_bounds(s_comic_bitmap).size;
     int axis_max;
@@ -235,14 +234,52 @@ static void manual_scroll(int delta) {
     } else if (s_scroll_axis == SCROLL_Y) {
         axis_max = bmp.h - lb.size.h;
     } else {
-        return;                          // nothing to scroll
+        return false;
     }
-    if (axis_max <= 0) return;
+    if (axis_max <= 0) return false;
 
+    int old = s_scroll_pos;
     s_scroll_pos += delta;
     if (s_scroll_pos < 0) s_scroll_pos = 0;
     if (s_scroll_pos > axis_max) s_scroll_pos = axis_max;
-    layer_mark_dirty(s_comic_layer);
+    if (s_scroll_pos != old) {
+        layer_mark_dirty(s_comic_layer);
+        return true;
+    }
+    return false;                        // already at an end
+}
+
+static void manual_tick(void *data);
+
+static void manual_tick(void *data) {
+    s_manual_timer = NULL;
+    if (s_manual_delta == 0) return;
+    advance_scroll_by(s_manual_delta * MANUAL_STEP_PX);
+    // Re-arm regardless of whether we moved — cheap, and makes ramp-release
+    // more robust. The up-handler cancels us.
+    s_manual_timer = app_timer_register(MANUAL_INTERVAL_MS, manual_tick, NULL);
+}
+
+static void manual_start(int direction) {
+    if (!s_image_ready || !s_comic_bitmap) return;
+    if (s_scroll_axis == SCROLL_NONE) return;
+    s_auto_scroll = false;
+    stop_autoscroll();
+    s_manual_delta = direction;          // -1 or +1
+    if (!s_manual_timer) {
+        // Fire once immediately for responsive feel, then the tick schedules
+        // the continuing loop.
+        advance_scroll_by(direction * MANUAL_STEP_PX);
+        s_manual_timer = app_timer_register(MANUAL_INTERVAL_MS, manual_tick, NULL);
+    }
+}
+
+static void manual_stop(void) {
+    s_manual_delta = 0;
+    if (s_manual_timer) {
+        app_timer_cancel(s_manual_timer);
+        s_manual_timer = NULL;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -280,8 +317,10 @@ static void tap_handler(AccelAxisType axis, int32_t direction) {
 // Button handlers
 // ---------------------------------------------------------------------------
 
-static void up_click(ClickRecognizerRef ref, void *ctx)   { manual_scroll(-MANUAL_STEP_PX); }
-static void down_click(ClickRecognizerRef ref, void *ctx) { manual_scroll(+MANUAL_STEP_PX); }
+static void up_down(ClickRecognizerRef ref, void *ctx)    { manual_start(-1); }
+static void up_up(ClickRecognizerRef ref, void *ctx)      { manual_stop(); }
+static void down_down(ClickRecognizerRef ref, void *ctx)  { manual_start(+1); }
+static void down_up(ClickRecognizerRef ref, void *ctx)    { manual_stop(); }
 
 static void select_click(ClickRecognizerRef ref, void *ctx) {
     DictionaryIterator *iter;
@@ -300,8 +339,10 @@ static void select_long_click(ClickRecognizerRef ref, void *ctx) {
 }
 
 static void click_config_provider(void *context) {
-    window_single_repeating_click_subscribe(BUTTON_ID_UP,   BUTTON_REPEAT_MS, up_click);
-    window_single_repeating_click_subscribe(BUTTON_ID_DOWN, BUTTON_REPEAT_MS, down_click);
+    // Raw down/up events drive a timer loop for pixel-smooth scroll, instead
+    // of the coarse jumps that window_single_repeating_click produces.
+    window_raw_click_subscribe(BUTTON_ID_UP,   up_down,   up_up,   NULL);
+    window_raw_click_subscribe(BUTTON_ID_DOWN, down_down, down_up, NULL);
     window_single_click_subscribe(BUTTON_ID_SELECT, select_click);
     window_long_click_subscribe(BUTTON_ID_SELECT, 500, select_long_click, NULL);
 }
@@ -444,6 +485,7 @@ static void main_window_load(Window *window) {
 
 static void main_window_unload(Window *window) {
     if (s_alt_timer) { app_timer_cancel(s_alt_timer); s_alt_timer = NULL; }
+    manual_stop();
     stop_autoscroll();
     layer_destroy(s_alt_layer);
     layer_destroy(s_caption_layer);
